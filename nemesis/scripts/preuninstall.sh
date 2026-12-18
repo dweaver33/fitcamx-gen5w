@@ -5,6 +5,7 @@ umask 022
 H=${ROOT:-}/system/bin/hmgapid
 ID=$(cat mod/id)
 PKG=fitcamx.gen5w
+if [ "$HMGAPI_NEMESIS_SYNC" = 1 ]; then echo "HMG-API NEMESIS sync: list only, $ID stays in HMG-API"; exit 0; fi
 STAGE=${ROOT:-}/data/local/tmp/nemesis/stage/$PKG
 
 run_java() {
@@ -26,6 +27,13 @@ run_java() {
 }
 
 caller=$(cat /proc/$PPID/cmdline 2>/dev/null)
+case "$NEMESIS_JOB|$caller" in
+    wipe\|*|*\|nemesiswipe*|*\|*/nemesiswipe*|*\|nemesis-dwipe*|*\|*/nemesis-dwipe*)
+        if [ -d "${ROOT:-}/data/hmgapi/mods/$ID" ]; then
+            echo "NEMESIS wipe: $ID stays installed in HMG-API, only its NEMESIS listing goes"
+            exit 0
+        fi ;;
+esac
 case $caller in
     *uninstall*) ;;
     *)
@@ -37,6 +45,16 @@ case $caller in
             exit 0
         fi ;;
 esac
+
+# If HMG-API's own synced entry (hmgapi.$ID) is installed, migrate any leftover standalone backup
+# and leave fitcamx-gen5w + fitcamx.app untouched instead of uninstalling them.
+if [ -f "${ROOT:-}/data/nemesis/apps/hmgapi.$ID/NEMESIS.data" ] && [ -d "${ROOT:-}/data/hmgapi/mods/$ID" ]; then
+    if [ -d "${ROOT:-}/data/nemesis/backup/$PKG" ] || [ -d "$PWD/standalone" ]; then
+        run_java "$PWD/bin/rearcam.jar" fitcamx.rearcam.StandaloneInstaller migrate-to-hmgapi "$PWD" >/dev/null 2>&1 || true
+    fi
+    echo "removed duplicate $PKG listing ($ID remains managed by hmgapi.$ID)"
+    exit 0
+fi
 
 MODE=$(cat "$PWD/mode" 2>/dev/null)
 if [ "$MODE" = standalone ] || [ -d "$PWD/standalone" ] || [ -d "${ROOT:-}/data/nemesis/backup/$PKG" ]; then
@@ -58,7 +76,7 @@ if [ -d "$M" ]; then
         echo "HMG-API didn't remove $ID (see above): nothing changed, the package stays"
         exit 1
     }
-    if ! "$H" engine apply; then
+    if ! "$H" engine apply --gear-unknown-ok; then
         echo "WARNING: $ID is removed from HMG-API, but its files aren't back to stock yet: open the HMG-API app and tap Apply changes"
         exit 0
     fi

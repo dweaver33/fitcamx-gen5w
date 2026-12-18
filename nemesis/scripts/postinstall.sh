@@ -55,7 +55,7 @@ if [ -x "$H" ] && [ -f "${ROOT:-}/data/hmgapi/uninstall.sh" ]; then
         toast "HMG-API didn't install FITCAMX: see NEMESIS log"
         exit 1
     fi
-    if ! r=$("$H" engine apply 2>&1); then
+    if ! r=$("$H" engine apply --gear-unknown-ok 2>&1); then
         echo "$r"
         if [ $new = yes ]; then
             "$H" engine remove "$ID" --from-nemesis >/dev/null 2>&1
