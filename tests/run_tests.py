@@ -97,7 +97,7 @@ def run_java_unit_tests():
         daemon_classes = os.path.join(BUILD_DIR, "daemon_classes")
         compile_cp = os.pathsep.join([shim_out, app_classes, daemon_classes, ANDROID_JAR] + lib_jars)
         subprocess.run(
-            [JAVAC, "--release", "8", "-cp", compile_cp, "-d", test_out, os.path.join(TESTS_DIR, "FitcamUnitTests.java")],
+            [JAVAC, "--release", "8", "-cp", compile_cp, "-d", test_out] + glob.glob(os.path.join(TESTS_DIR, "*.java")),
             check=True,
         )
 

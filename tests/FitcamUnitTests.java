@@ -1923,6 +1923,11 @@ public class FitcamUnitTests {
         testStandaloneNemesisAndRootDaemon();
         test4kLivePreviewFallbackAndSinglePassResolution();
         testLive555BridgeCm7053dwAndBouncePolicy();
+        System.out.println("--- Manual recording sync ---");
+        StorageDiscoveryTests.run();
+        SyncStoreTests.run();
+        SyncBatchTests.run();
+        NasClientTests.run();
 
         System.out.println("\n=== Java Test Summary: " + passed + " passed, " + failed + " failed ===");
         if (failed > 0) {

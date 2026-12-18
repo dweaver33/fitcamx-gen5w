@@ -7,10 +7,16 @@
     android:background="@color/bg_dark">
 
     <!-- ================= LEFT M3 NAVIGATION RAIL / SIDEBAR ================= -->
-    <LinearLayout
-        android:id="@+id/layout_sidebar"
+    <ScrollView
         android:layout_width="196dp"
         android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:scrollbars="none">
+
+    <LinearLayout
+        android:id="@+id/layout_sidebar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:orientation="vertical"
         android:background="@color/bg_panel"
         android:paddingLeft="10dp"
@@ -54,7 +60,6 @@
                     android:id="@+id/tv_app_version"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="v1.1.1"
                     android:textColor="@color/text_secondary"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -103,18 +108,6 @@
                 android:textSize="12sp" />
         </LinearLayout>
 
-        <!-- Navigation Section Label -->
-        <TextView
-            android:id="@+id/tv_nav_section_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingLeft="8dp"
-            android:text="VIEW MODE"
-            android:textColor="@color/text_secondary"
-            android:textSize="10sp"
-            android:textStyle="bold"
-            android:layout_marginBottom="4dp" />
-
         <!-- M3 Stadium Navigation Pills -->
         <Button
             android:id="@+id/btn_tab_live"
@@ -138,11 +131,21 @@
             android:gravity="left|center_vertical"
             android:paddingLeft="14dp"
             android:paddingRight="12dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginBottom="4dp"
             android:text="@string/tab_gallery"
             android:background="@color/bg_button"
             android:textColor="@color/text_primary"
             android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/btn_sync"
+            style="@style/M3PillButton"
+            android:layout_width="match_parent"
+            android:layout_height="40dp"
+            android:layout_marginBottom="6dp"
+            android:text="@string/nas_usb_sync"
+            android:textAllCaps="false"
+            android:textSize="14sp" />
 
         <!-- Spacer -->
         <View
@@ -234,6 +237,7 @@
                 android:layout_marginTop="1dp" />
         </LinearLayout>
     </LinearLayout>
+    </ScrollView>
 
     <!-- Subtle M3 Outline Hairline -->
     <View

@@ -1622,6 +1622,10 @@ public class WifiBridge {
      * without a redundant SoftAP UP -> DOWN -> UP cycle or interference from onDestroy().
      */
     public void disconnectDashcamForBounce() {
+        disconnectDashcam(true);
+    }
+
+    private void disconnectDashcam(boolean disableStation) {
         if (isRestoring) return;
         isRestoring = true;
         isProbingCamera = false;
@@ -1633,7 +1637,7 @@ public class WifiBridge {
         stopWatchdogs();
         unregisterReceivers();
         Live555Bridge.clearInterfaceBinding();
-        DebugLogger.log("WIFI_RESTORE", "Disconnecting dashcam Wi-Fi for connections bounce...");
+        DebugLogger.log("WIFI_RESTORE", "Releasing dashcam Wi-Fi...");
 
         int dashcamNetId = connectedNetworkId;
         if (dashcamNetId != -1) {
@@ -1645,7 +1649,7 @@ public class WifiBridge {
             connectedNetworkId = -1;
         }
         try {
-            if (wifiManager != null && wifiManager.isWifiEnabled()) {
+            if (disableStation && wifiManager != null && wifiManager.isWifiEnabled()) {
                 wifiManager.setWifiEnabled(false);
             }
         } catch (Exception ignored) {}
@@ -1653,6 +1657,39 @@ public class WifiBridge {
         if (listener != null) {
             listener.onDisconnected();
         }
+    }
+
+    // Main thread: retire the scan/probe state machine before choosing a non-camera profile.
+    void prepareForHome() {
+        if (!initialStateRecorded) {
+            recordInitialState();
+            initialStateRecorded = true;
+        }
+        isRestoring = false;
+        disconnectDashcam(false);
+        if (isWifiApActiveOrEnabling()) {
+            if (initialApMode != 2 || !setWifiApEnabledForConnectivity(null, false)) {
+                setWifiApEnabled(null, false);
+            }
+        }
+    }
+
+    java.net.InetAddress joinHome(String ssid, HomeNetwork.Cancelled cancelled)
+            throws java.io.IOException, InterruptedException {
+        if (wifiManager == null || ssid.isEmpty() || isMatchingSsid(ssid) || ssid.equals(getKnownSsid())) {
+            throw new java.io.IOException("Choose a saved home Wi-Fi network, not the camera.");
+        }
+        return HomeNetwork.join(wifiManager, ssid, cancelled);
+    }
+
+    boolean connectedTo(String ssid) {
+        return wifiManager != null && HomeNetwork.matches(wifiManager.getConnectionInfo(), ssid);
+    }
+
+    void restoreAfterSync() {
+        if (!initialStateRecorded) return;
+        isRestoring = false;
+        restoreWifiStateInternal("manual sync");
     }
 
     /**

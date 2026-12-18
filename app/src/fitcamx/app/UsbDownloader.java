@@ -172,6 +172,7 @@ public class UsbDownloader {
                     HttpURLConnection conn = null;
                     InputStream in = null;
                     FileOutputStream out = null;
+                    Exception failure = null;
 
                     try {
                         if (partFile.exists()) {
@@ -279,8 +280,6 @@ public class UsbDownloader {
                         }
 
                         DebugLogger.log("USB_DL", "Download SUCCESS: " + outFile.getAbsolutePath() + " (" + outFile.length() + " bytes)");
-                        postComplete(callback, outFile);
-
                     } catch (Exception e) {
                         String errMsg = isCancelled ? "Transfer cancelled" : e.getMessage();
                         DebugLogger.log("USB_DL", "Download ended: " + clip.filename + " -> " + errMsg);
@@ -298,12 +297,15 @@ public class UsbDownloader {
                             partFile.delete();
                         }
 
-                        postError(callback, isCancelled ? new Exception("Transfer cancelled") : e);
+                        failure = isCancelled ? new Exception("Transfer cancelled") : e;
                     } finally {
                         activeInputStream = null;
                         activeConnection = null;
                         activeTransfer.set(false);
                     }
+                    // A completion callback may immediately schedule the next recording.
+                    if (failure == null) postComplete(callback, outFile);
+                    else postError(callback, failure);
                 }
             });
         } catch (RuntimeException rex) {

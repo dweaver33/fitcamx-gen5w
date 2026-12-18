@@ -3,6 +3,7 @@
     <string name="app_name">FITCAMX</string>
     <string name="tab_live">Live View</string>
     <string name="tab_gallery">SD Card Footage</string>
+    <string name="nas_usb_sync">NAS &amp; USB Sync</string>
     <string name="tab_settings">Settings</string>
     <string name="status_disconnected">Wi-Fi: Initializing...</string>
     <string name="status_connecting">Wi-Fi: Connecting...</string>

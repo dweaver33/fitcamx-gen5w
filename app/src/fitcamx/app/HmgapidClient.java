@@ -107,11 +107,11 @@ public final class HmgapidClient {
     public static int callWithTimeout(int timeoutMs, String... args) {
         if (args == null || args.length == 0) return -1;
         boolean quietProbe = "whoami".equals(args[0]) || "ping".equals(args[0]);
-        int rc = callSocket(PRIMARY_SOCKET, timeoutMs, quietProbe, args);
+        int rc = callSocket(PRIMARY_SOCKET, timeoutMs, quietProbe, null, args);
         if (rc == 0) {
             return 0;
         }
-        int fb = callSocket(FALLBACK_SOCKET, timeoutMs, quietProbe, args);
+        int fb = callSocket(FALLBACK_SOCKET, timeoutMs, quietProbe, null, args);
         if (fb != CONNECT_FAILED) {
             if (fb == 0 || rc == CONNECT_FAILED) {
                 return fb;
@@ -123,7 +123,14 @@ public final class HmgapidClient {
         return rc == CONNECT_FAILED ? -1 : rc;
     }
 
-    private static int callSocket(String socketName, int timeoutMs, boolean quiet, String... args) {
+    // Only HMG-API supplies vehicle readings. Never infer Park from a missing value or daemon.
+    static boolean inPark() {
+        StringBuilder reading = new StringBuilder();
+        return callSocket(PRIMARY_SOCKET, 1500, true, reading, "vehicle", "gear.park") == 0
+                && "gear.park 1".equals(reading.toString().trim());
+    }
+
+    private static int callSocket(String socketName, int timeoutMs, boolean quiet, StringBuilder capture, String... args) {
         LocalSocket socket = null;
         try {
             socket = new LocalSocket();
@@ -140,7 +147,7 @@ public final class HmgapidClient {
             out.flush();
 
             InputStream in = socket.getInputStream();
-            return readResponse(in, quiet ? null : args[0], null);
+            return readResponse(in, quiet ? null : args[0], capture);
         } catch (Throwable t) {
             if (!quiet) {
                 DebugLogger.log("HMGAPID", socketName + " communication error: " + t.getMessage());

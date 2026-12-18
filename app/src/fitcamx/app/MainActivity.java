@@ -86,9 +86,9 @@ public class MainActivity extends Activity {
     private View layoutWifiCard;
     private TextView tvWifiStatus;
     private Button btnRescan;
-    private TextView tvNavSectionLabel;
     private Button btnTabLive;
     private Button btnTabGallery;
+    private Button btnSync;
     private Button btnTheme;
     private Button btnExportLog;
     private Button btnExitApp;
@@ -141,6 +141,8 @@ public class MainActivity extends Activity {
     private TextView tvClipCount;
     private TextView tvEmptyGallery;
     private Button btnRefreshGallery;
+    private SyncDialog sync;
+    private boolean radioReleased;
     private Button btnFilterAll;
     private Button btnFilterFront;
     private Button btnFilterRear;
@@ -351,6 +353,7 @@ public class MainActivity extends Activity {
                 @Override
                 public void onDisconnected() {
                     isConnected = false;
+                    galleryCacheDirty = true;
                     isStartingLive = false;
                     isConnectingLiveVlc = false;
                     activeLiveStreamUrl = null;
@@ -390,6 +393,7 @@ public class MainActivity extends Activity {
                     addDiagLog("Manual Wi-Fi setup offered: " + (reason != null ? reason : "credentials needed"));
 
                     if (isActivityVisible && !isFinishing() && !isExiting && !isConnected
+                            && (sync == null || !sync.showing())
                             && (activeWifiDialog == null || !activeWifiDialog.isShowing())) {
                         if (failedSsid != null && !failedSsid.isEmpty()) {
                             showWifiPasswordDialog(failedSsid, getCapabilitiesForSsid(failedSsid), reason, true);
@@ -547,9 +551,9 @@ public class MainActivity extends Activity {
         layoutWifiCard = findViewById(R.id.layout_wifi_card);
         tvWifiStatus = (TextView) findViewById(R.id.tv_wifi_status);
         btnRescan = (Button) findViewById(R.id.btn_rescan);
-        tvNavSectionLabel = (TextView) findViewById(R.id.tv_nav_section_label);
         btnTabLive = (Button) findViewById(R.id.btn_tab_live);
         btnTabGallery = (Button) findViewById(R.id.btn_tab_gallery);
+        btnSync = (Button) findViewById(R.id.btn_sync);
         btnTheme = (Button) findViewById(R.id.btn_theme);
         btnExportLog = (Button) findViewById(R.id.btn_export_log);
         btnExitApp = (Button) findViewById(R.id.btn_exit_app);
@@ -706,7 +710,9 @@ public class MainActivity extends Activity {
             btnRescan.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (manualWifiSetupPending && !isConnected) {
+                    if (radioReleased) {
+                        reconnectAfterSync();
+                    } else if (manualWifiSetupPending && !isConnected) {
                         openManualWifiSetup();
                     } else {
                         Toast.makeText(MainActivity.this, "Scanning for Wi-Fi / Probing Camera...", Toast.LENGTH_SHORT).show();
@@ -751,6 +757,19 @@ public class MainActivity extends Activity {
             public void onClick(View v) {
                 switchTab(false);
             }
+        });
+        btnSync.setOnClickListener(v -> {
+            if (isFormattingSdCard || usbDownloader.isDownloading() || (sync != null && sync.running())) {
+                Toast.makeText(this, "Wait for the current operation to finish.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            // Use the normal gallery transition to release live video and load the camera index.
+            if (layoutLiveMode.getVisibility() == View.VISIBLE) switchTab(false);
+            galleryLoadGeneration++;
+            if (vlcPlayerManager != null) vlcPlayerManager.stopGalleryClip();
+            if (selectedClip != null && !selectedClip.isPhoto) btnPlayClip.setText("Play");
+            if (sync == null) sync = new SyncDialog(this, activePalette, wifiBridge, cameraClient, usbDownloader);
+            sync.open();
         });
 
         // Theme Picker / Quick Cycler
@@ -1092,7 +1111,6 @@ public class MainActivity extends Activity {
             });
         }
 
-        // Refresh Gallery
         btnRefreshGallery.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
@@ -2009,13 +2027,12 @@ public class MainActivity extends Activity {
             tvWifiStatus.setTextColor(isConnected ? p.statusPositive : p.statusWarning);
         }
         styleRescanButton();
-        if (tvNavSectionLabel != null) {
-            tvNavSectionLabel.setTextColor(p.onSurfaceVariant);
-        }
 
         boolean liveActive = (layoutGalleryMode == null || layoutGalleryMode.getVisibility() != View.VISIBLE);
         ThemeManager.styleNavRailButton(this, btnTabLive, p, getString(R.string.tab_live), liveActive);
         ThemeManager.styleNavRailButton(this, btnTabGallery, p, "SD Card", !liveActive);
+        ThemeManager.stylePillButton(this, btnSync, p.primary, p.onPrimary, 0, 0, true);
+        if (sync != null && !sync.showing() && !sync.running()) sync = null;
 
         if (btnTheme != null) {
             ThemeManager.stylePillButton(this, btnTheme, p.surfaceContainerHigh, p.onSurface, stroke1dp, p.outlineVariant, false);
@@ -3150,6 +3167,36 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    String syncCameraSsid() {
+        return isConnected ? currentSsid : null;
+    }
+
+    List<ClipItem> syncRecordings() {
+        return !isConnected || galleryCacheDirty ? null : new ArrayList<ClipItem>(allClips);
+    }
+
+    void syncFinished() {
+        if (isDestroyed()) {
+            shutdownConnections();
+            return;
+        }
+        radioReleased = true;
+        manualWifiSetupPending = false;
+        galleryCacheDirty = true;
+        allClips.clear();
+        selectedClip = null;
+        applyFilter();
+        tvClipCount.setText("Disconnected");
+        tvEmptyGallery.setText("Tap Rescan to reconnect the camera, or NAS & USB Sync to upload from USB.");
+        styleRescanButton();
+    }
+
+    void reconnectAfterSync() {
+        radioReleased = false;
+        cameraClient.clearTeardownFlag();
+        wifiBridge.connectToDashcam();
     }
 
     private void loadGalleryClips(final boolean forceRefresh) {
@@ -4340,7 +4387,7 @@ public class MainActivity extends Activity {
         super.onStart();
         isActivityVisible = true;
         lifecycleHandler.removeCallbacks(backgroundSuspendRunnable);
-        if (isExiting) return;
+        if (isExiting || (sync != null && sync.running())) return;
         if (cameraClient != null) {
             cameraClient.clearTeardownFlag();
         }
@@ -4354,6 +4401,7 @@ public class MainActivity extends Activity {
         boolean liveVisible = (layoutLiveMode != null && layoutLiveMode.getVisibility() == View.VISIBLE);
         if (suspendedInBackground) {
             suspendedInBackground = false;
+            radioReleased = false;
             DebugLogger.log("LIFECYCLE", "Activity returned to foreground; reconnecting to dashcam");
             if (wifiBridge != null) {
                 wifiBridge.connectToDashcam();
@@ -4371,6 +4419,10 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         isActivityVisible = false;
+        if (sync != null) {
+            sync.background();
+            if (sync.running()) return; // The foreground task owns recording resume and radio restoration.
+        }
         if (isExiting || isFinishing()) return;
 
         DebugLogger.log("LIFECYCLE", "Activity moved to background; stopping active video decoders");
@@ -4546,6 +4598,14 @@ public class MainActivity extends Activity {
         stopOemBackupStream();
         clearPhotoPreview();
         if (vlcPlayerManager != null) vlcPlayerManager.release();
+        if (sync != null) {
+            sync.background();
+            if (sync.running()) return;
+        }
+        shutdownConnections();
+    }
+
+    private void shutdownConnections() {
         if (usbDownloader != null) usbDownloader.shutdown();
         if (wifiBridge != null) {
             wifiBridge.restoreAndExit();
