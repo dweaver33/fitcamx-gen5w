@@ -145,13 +145,24 @@ final class SyncTask implements SyncBatch.Session {
         CountDownLatch ready = new CountDownLatch(1);
         main.post(() -> release(() -> {
             released = true;
-            if (stopped == null) wifi.prepareForHome();
-            ready.countDown();
+            try {
+                if (stopped == null) wifi.prepareForHome(home);
+            } catch (SecurityException denied) {
+                stopped = "Cannot switch Wi-Fi. Check the app's Wi-Fi permissions.";
+            } finally {
+                ready.countDown();
+            }
         }));
         ready.await();
         if (stopped != null) throw new IOException(stopped);
         progress("Joining saved home Wi-Fi…", 0, 0);
-        local = wifi.joinHome(home, () -> stopped != null);
+        try {
+            local = wifi.joinHome(home, () -> stopped != null);
+        } catch (IOException e) {
+            DebugLogger.log("HOME_WIFI", e.getMessage());
+            throw e;
+        }
+        DebugLogger.log("HOME_WIFI", "Home Wi-Fi connected, IPv4 ready");
         if (nas != null) nas.bindWifi(local);
         joined = true;
         checkConnection();

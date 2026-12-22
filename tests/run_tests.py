@@ -681,6 +681,15 @@ def verify_adaptive_nemesis_lifecycle():
         mode_b = open(os.path.join(unit_b, "data", "nemesis", "apps", "fitcamx.gen5w", "mode")).read().strip()
         in_hmg_mods = os.path.isfile(os.path.join(unit_b, "data", "hmgapi", "mods", mod_id, "mod.json"))
         no_standalone_flag = not os.path.exists(os.path.join(unit_b, "data", "nemesis", "apps", "fitcamx.gen5w", "standalone", "enabled"))
+        # Exercise the installed mod's actual route with the owner's home Wi-Fi switch on.
+        wifi_allow = os.path.join(unit_b, "data", "hmgapi", "settings", "allow", "home_wifi")
+        os.makedirs(os.path.dirname(wifi_allow), exist_ok=True)
+        open(wifi_allow, "w").close()
+        subprocess.run([JAVA, "-cp", hmg_cp, "hmgapi.engine.Engine", "publish-state"], env=scan_env, check=True)
+        with open(os.path.join(unit_b, "data", "hmgapi", "state", "mods-net.txt"), encoding="utf-8") as routes:
+            check("Home Wi-Fi enabled: HMG-API routes FITCAMX over home Wi-Fi, not cellular",
+                  f"home {mod_id}" in routes.read().splitlines())
+        os.remove(wifi_allow)
         rc_hb_up, _ = run_nemesis_cmd(unit_b, "install", update=True)
         rc_hb_un, _ = run_nemesis_cmd(unit_b, "uninstall")
         after_b = snapshot_tree(os.path.join(unit_b, "system"))

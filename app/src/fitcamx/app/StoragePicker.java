@@ -86,9 +86,10 @@ final class StoragePicker {
         remember = existing != null && existing.remember;
         ui.screen("Network storage   /   Home Wi-Fi", this::destinations);
         LinearLayout fields = fields();
-        fields.addView(ui.text("Stay in Park. The camera will disconnect while you browse. Only saved Wi-Fi networks can be used.", 15));
+        fields.addView(ui.text("Stay in Park. Setup disconnects the camera. Use a network saved in HMG-API → Home Wi-Fi.", 15));
         EditText label = ui.input(fields, "Destination name", "Home NAS", existing == null ? "" : existing.name, false);
         EditText ssid = ui.input(fields, "Saved Wi-Fi name", "Exact SSID", existing == null ? "" : existing.home, false);
+        ui.offerSavedNetworks(fields, ssid);
         TextView error = error("");
         LinearLayout nav = ui.row();
         ui.button(nav, "Back", false, this::destinations);
@@ -146,7 +147,7 @@ final class StoragePicker {
     private void login(String problem) {
         // Never re-send an existing password to a changed host or certificate.
         password = null;
-        ui.screen(name + "   /   Sign in to WebDAV", ui::stop);
+        ui.screen(name + "   /   Wi-Fi connected   /   Sign in to WebDAV", ui::stop);
         LinearLayout fields = fields();
         fields.addView(ui.text("Review the HTTPS address before signing in. Use the certificate hostname or matching IP."
                 + " For restricted accounts enter the full folder URL and choose Test and save.", 14));

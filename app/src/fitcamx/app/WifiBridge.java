@@ -103,7 +103,7 @@ public class WifiBridge {
     // Active session state
     private int connectedNetworkId = -1;
     private boolean isRegistered = false;
-    private boolean isRestoring = false;
+    private volatile boolean isRestoring = false;
     private boolean isConnectingToTarget = false;
     private boolean isFastConnectingSaved = false;
     private String targetSsid = null;
@@ -685,7 +685,7 @@ public class WifiBridge {
         return true;
     }
 
-    private static boolean isHandshakeInFlight(SupplicantState state) {
+    static boolean isHandshakeInFlight(SupplicantState state) {
         return state == SupplicantState.ASSOCIATING
                 || state == SupplicantState.ASSOCIATED
                 || state == SupplicantState.AUTHENTICATING
@@ -1659,8 +1659,23 @@ public class WifiBridge {
         }
     }
 
+    List<String> savedNetworks() {
+        return HomeNetwork.savedNames(wifiManager);
+    }
+
+    // HMG-API's Connect now can have the client up before the activity starts.
+    boolean hasActiveHome() {
+        if (wifiManager == null || !wifiManager.isWifiEnabled()) return false;
+        WifiInfo info = wifiManager.getConnectionInfo();
+        if (info == null || info.getNetworkId() < 0) return false;
+        String name = cleanSsid(info.getSSID());
+        return !name.isEmpty() && !"<unknown ssid>".equalsIgnoreCase(name) && !"0x".equalsIgnoreCase(name)
+                && !isMatchingSsid(name) && !name.equals(knownSsid) && HomeNetwork.matches(info, name);
+    }
+
     // Main thread: retire the scan/probe state machine before choosing a non-camera profile.
-    void prepareForHome() {
+    void prepareForHome(String ssid) {
+        if (!initialStateRecorded && connectedTo(ssid)) return;
         if (!initialStateRecorded) {
             recordInitialState();
             initialStateRecorded = true;
@@ -1668,7 +1683,7 @@ public class WifiBridge {
         isRestoring = false;
         disconnectDashcam(false);
         if (isWifiApActiveOrEnabling()) {
-            if (initialApMode != 2 || !setWifiApEnabledForConnectivity(null, false)) {
+            if ((getWifiApMode() != 2 && initialApMode != 2) || !setWifiApEnabledForConnectivity(null, false)) {
                 setWifiApEnabled(null, false);
             }
         }
@@ -1679,7 +1694,15 @@ public class WifiBridge {
         if (wifiManager == null || ssid.isEmpty() || isMatchingSsid(ssid) || ssid.equals(getKnownSsid())) {
             throw new java.io.IOException("Choose a saved home Wi-Fi network, not the camera.");
         }
-        return HomeNetwork.join(wifiManager, ssid, cancelled);
+        long deadline = SystemClock.elapsedRealtime() + 10000;
+        while (hotspotBusy(true)) {
+            if (cancelled.get()) throw new InterruptedException();
+            if (SystemClock.elapsedRealtime() >= deadline) {
+                throw new java.io.IOException("The car's hotspot is still on. Disconnect wireless projection and try again.");
+            }
+            Thread.sleep(250);
+        }
+        return HomeNetwork.join(wifiManager, ssid, cancelled, initialStateRecorded && !initialWifiEnabled);
     }
 
     boolean connectedTo(String ssid) {
@@ -1708,7 +1731,7 @@ public class WifiBridge {
     }
 
     private void restoreWifiStateInternal(String reason) {
-        if (isRestoring) return;
+        if (isRestoring || !initialStateRecorded) return;
         isRestoring = true;
         isProbingCamera = false;
         isConnectingToTarget = false;
@@ -1838,13 +1861,18 @@ public class WifiBridge {
      * foreground resume during SoftAP bring-up still cleanly tears down SoftAP first.
      */
     public boolean isWifiApActiveOrEnabling() {
+        return hotspotBusy(false);
+    }
+
+    private boolean hotspotBusy(boolean includeDisabling) {
         if (isWifiApEnabled()) return true;
         try {
             Method m = wifiManager.getClass().getMethod("getWifiApState");
             Object res = m.invoke(wifiManager);
             if (res instanceof Integer) {
                 int st = (Integer) res;
-                return st == WIFI_AP_STATE_ENABLING || st == WIFI_AP_STATE_ENABLED;
+                return st == WIFI_AP_STATE_ENABLING || st == WIFI_AP_STATE_ENABLED
+                        || (includeDisabling && st == WIFI_AP_STATE_DISABLING);
             }
         } catch (Throwable ignored) {}
         return false;

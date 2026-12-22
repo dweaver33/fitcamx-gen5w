@@ -124,6 +124,28 @@ final class SyncDialog implements SyncTask.Listener {
         new StoragePicker(this, profiles, next).destinations();
     }
 
+    void offerSavedNetworks(LinearLayout fields, EditText ssid) {
+        List<String> names;
+        try {
+            names = wifi.savedNetworks();
+        } catch (SecurityException denied) {
+            fields.addView(text("Android denied access to the saved Wi-Fi list. Check Wi-Fi permissions.", 14));
+            return;
+        }
+        boolean first = true;
+        for (String name : names) {
+            if (!validHome(name)) continue;
+            if (first) {
+                fields.addView(text("Tap a saved network to fill in its exact name:", 14));
+                first = false;
+            }
+            LinearLayout row = new LinearLayout(host);
+            fields.addView(row, FILL, dp(48));
+            button(row, name, false, () -> ssid.setText(name));
+        }
+        if (first) fields.addView(text("No saved home networks visible yet. Enter the exact name or use Connect now in HMG-API before opening FITCAMX.", 14));
+    }
+
     boolean validHome(String home) {
         return !home.isEmpty() && !WifiBridge.isMatchingSsid(home) && !home.equals(wifi.getKnownSsid())
                 && !home.equals(host.syncCameraSsid());

@@ -404,8 +404,7 @@ public class MainActivity extends Activity {
                 }
             });
 
-            // Start connecting to CAR_CAM_
-            wifiBridge.connectToDashcam();
+            connectUnlessHome();
             checkUsbStatus();
         } catch (Throwable t) {
             Log.e(TAG, "Fatal error in onCreate", t);
@@ -3193,6 +3192,20 @@ public class MainActivity extends Activity {
         styleRescanButton();
     }
 
+    private void connectUnlessHome() {
+        // Don't steal an existing connection when the owner opened the app to set up
+        // storage or upload USB copies. Rescan still explicitly switches to the camera.
+        radioReleased = wifiBridge.hasActiveHome();
+        if (radioReleased) {
+            pbLiveLoading.setVisibility(View.GONE);
+            tvWifiStatus.setText("Wi-Fi connected");
+            tvWifiStatus.setTextColor(activePalette.statusPositive);
+            tvDiagInfo.setText("NAS & USB Sync ready. Rescan for camera.");
+        } else {
+            wifiBridge.connectToDashcam();
+        }
+    }
+
     void reconnectAfterSync() {
         radioReleased = false;
         cameraClient.clearTeardownFlag();
@@ -4401,11 +4414,7 @@ public class MainActivity extends Activity {
         boolean liveVisible = (layoutLiveMode != null && layoutLiveMode.getVisibility() == View.VISIBLE);
         if (suspendedInBackground) {
             suspendedInBackground = false;
-            radioReleased = false;
-            DebugLogger.log("LIFECYCLE", "Activity returned to foreground; reconnecting to dashcam");
-            if (wifiBridge != null) {
-                wifiBridge.connectToDashcam();
-            }
+            if (wifiBridge != null) connectUnlessHome();
             if (liveVisible && (targetViewMode == VIEW_OEM_REAR || targetViewMode == VIEW_OEM_DUAL)) {
                 startLiveStream();
             }
